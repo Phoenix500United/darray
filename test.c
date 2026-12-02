@@ -10,7 +10,11 @@ DYNAMIC_ARRAY_MULTILEVEL(int_array, array_of_int_arrays, int_array_free, DARRAY_
 // DYNAMIC_ARRAY_DECL(int, split_int_array);
 // DYNAMIC_ARRAY_IMPL(int, split_int_array);
 
+/*
+    THESE TESTS ARE CURRENTLY A WORK IN PROGRESS 
+    AND DO NOT COVER ALL CALLS YET
 
+*/
 
 int main(){
     int_array array; 
