@@ -468,7 +468,7 @@
 
 #define DYNAMIC_ARRAY(type, typename, minimum_capacity, growth_rate)                                                                                             \
 	___DECLARE_ARRAY(type, typename)                                                                                                                             \
-	static inline typename typename##_empty(){___EMPTY(type, typename)}                                                                                          \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                          \
 	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity )}                                   \
 	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                  \
 	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___REINIT(type, typename, minimum_capacity)}                                 \
@@ -499,7 +499,7 @@
 	static inline void typename##_clear(typename *arr){___CLEAR(type,typename)}                                            \
 	static inline void typename##_reset(typename *arr){___RESET(type, typename)}                                           \
 	static inline void typename##_free(typename *arr){___FREE(type, typename)}                                             \
-	static inline typename typename##_empty(){___EMPTY(type, typename)}                                                    \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                    \
 	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}        \
 	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                \
 	/* SIGNATURES */                                                                                                       \
@@ -540,7 +540,7 @@
 
 #define DYNAMIC_ARRAY_MULTILEVEL(type, typename, free_function, minimum_capacity, growth_rate)                                                                              \
 	___DECLARE_ARRAY(type, typename)                                                                                                                                        \
-	static inline typename typename##_empty(){___EMPTY(type, typename)}                                                                                                     \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                                     \
 	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity )}                                              \
 	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                             \
 	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___MLREINIT(type, typename, free_function, minimum_capacity)}                           \
@@ -570,7 +570,7 @@
 #define DYNAMIC_ARRAY_MULTILEVEL_DECL(type, typename, free_function)                                                       \
 	___DECLARE_ARRAY(type, typename)                                                                                       \
 	/* HEADER DEFINED INLINE FUNCTIONS */                                                                                  \
-	static inline typename typename##_empty(){___EMPTY(type, typename)}                                                    \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                    \
 	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}        \
 	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                \
 	/* SIGNATURES */                                                                                                       \
@@ -590,7 +590,7 @@
 	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr);                                             \
 	bool typename##_array_append(typename* arr, typename* arr2);                                                           \
 	void typename##_erase(typename *arr, size_t index);                                                                    \
-	void typename##_deep_erase(typename *arr, size_t index)                                                                \
+	void typename##_deep_erase(typename *arr, size_t index);                                                                \
 	void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend);                                        \
 	void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend);
 
@@ -611,9 +611,9 @@
 	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate)}                                 \
 	bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate)}                                                 \
     void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                               \
-    void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename)}                                                                     \
+    void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename, free_function)}                                                                     \
     void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                            \
-    void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename)}                                  \
+    void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename, free_function)}                                  \
 
 	
 

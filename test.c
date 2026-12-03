@@ -5,6 +5,9 @@
 DYNAMIC_ARRAY(int, int_array, DARRAY_MC, DARRAY_GR)
 DYNAMIC_ARRAY_MULTILEVEL(int_array, array_of_int_arrays, int_array_free, DARRAY_MC, DARRAY_GR)
 
+DYNAMIC_ARRAY_MULTILEVEL_DECL(int_array, array_of_int_arrays_ml, int_array_free)
+DYNAMIC_ARRAY_MULTILEVEL_IMPL(int_array, array_of_int_arrays_ml, int_array_free, DARRAY_MC, DARRAY_GR)
+
 
 
 // DYNAMIC_ARRAY_DECL(int, split_int_array);
