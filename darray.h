@@ -147,9 +147,46 @@
 #define DARRAY_MC 8u
 
 
+#ifdef __GNUC__
+#	define DARRAY_GCC_VER __GNUC__
+#else
+#	define DARRAY_GCC_VER 0 
+#endif
+
+
+#ifndef darray_has_builtin 
+#	ifdef __has_builtin 
+#		define darray_has_builtin(x) __has_builtin(x)
+#	else 
+#		define darray_has_builtin(x) 0
+#	endif 
+#endif
+
+/** likely for compiler */
+#ifndef darray_likely
+#   if darray_has_builtin(__builtin_expect) || \
+    (DARRAY_GCC_VER >= 4 && DARRAY_GCC_VER != 5)
+#       define darray_likely(expr) __builtin_expect(!!(expr), 1)
+#   else
+#       define darray_likely(expr) (expr)
+#   endif
+#endif
+
+/** unlikely for compiler */
+#ifndef darray_unlikely
+#   if darray_has_builtin(__builtin_expect) || \
+    (DARRAY_GCC_VER >= 4 && DARRAY_GCC_VER != 5)
+#       define darray_unlikely(expr) __builtin_expect(!!(expr), 0)
+#   else
+#       define darray_unlikely(expr) (expr)
+#   endif
+#endif
+
+
 //==============================================================================================================================
 // ////////////////////////////////////////// IMPLEMENTATION MACROS ////////////////////////////////////////////////////////////
 //==============================================================================================================================
+
 
 #define ___DECLARE_ARRAY(type, typename) typedef struct typename{ type *data; size_t size; size_t capacity;} typename; 
 // declares the struct containing a data array pointer which will point to the raw data, a size value containing how many items
@@ -165,70 +202,75 @@
 // returns an empty array             
 
 //bool typename_init(typename* arr, size_t size, type *c_arr)
-#define ___INIT(type, typename, minimum_capacity)                                     \
-	if (c_arr == NULL){                                                               \
-		arr->data = NULL;                                                             \
-		arr->capacity = 0;                                                            \
-		arr->size = 0;                                                                \
-	}else{                                                                            \
+#define ___INIT(type, typename, minimum_capacity, allocator_allocate)             \
+	if (c_arr == NULL){                                                           \
+		arr->data = NULL;                                                         \
+		arr->capacity = 0;                                                        \
+		arr->size = 0;                                                            \
+	}else{                                                                        \
 		arr->capacity = size > minimum_capacity ? size : minimum_capacity;        \
-		arr->data = (type*)malloc(arr->capacity * sizeof(type));                      \
-		if(arr->data){                                                                \
-			memcpy(arr->data, c_arr, size * sizeof(type));                          \
-			arr->size = size;                                                       \
-		}else{                                                                        \
-			arr->capacity = 0;                                                        \
-			arr->size = 0;                                                            \
-			return false;                                                             \
-		}                                                                             \
-	}                                                                                 \
+		arr->data = (type*)allocator_allocate##(arr->capacity * sizeof(type));                  \
+		if(darray_likely(arr->data)){                                                            \
+			memcpy(arr->data, c_arr, size * sizeof(type));                        \
+			arr->size = size;                                                     \
+		}else{                                                                    \
+			arr->capacity = 0;                                                    \
+			arr->size = 0;                                                        \
+			return false;                                                         \
+		}                                                                         \
+	}                                                                             \
 	return true;
 //Initilizes the array with a c_array
 
+
+
+
+
+
 //bool typename_homogenous_init(typename *arr, size_t size, type item)
-#define ___HOMOGENOUS_INIT(type, typename, minimum_capacity)                  \
-	arr->capacity = size > minimum_capacity ? size : minimum_capacity;        \
-	arr->data = (type*)malloc(arr->capacity * sizeof(type));                  \
-	if(arr->data){                                                            \
-		arr->size = size;                                                     \
-		for(size_t i = 0; i < size; ++i){                                     \
-			arr->data[i] = item;                                              \
-		}                                                                     \
-		return true;                                                          \
-	}else{                                                                    \
-		arr->capacity = 0;                                                    \
-		arr->size = 0;                                                        \
-		return false;                                                         \
+#define ___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)        \
+	arr->capacity = size > minimum_capacity ? size : minimum_capacity;                  \
+	arr->data = (type*)allocator_allocate##(arr->capacity * sizeof(type));              \
+	if(darray_likely(arr->data)){                                                                      \
+		arr->size = size;                                                               \
+		for(size_t i = 0; i < size; ++i){                                               \
+			arr->data[i] = item;                                                        \
+		}                                                                               \
+		return true;                                                                    \
+	}else{                                                                              \
+		arr->capacity = 0;                                                              \
+		arr->size = 0;                                                                  \
+		return false;                                                                   \
 	}
 //Initilizes the array with one repeating item
 
 // bool typename_reinit(typename *arr, size_t size, type* c_arr)
-#define ___REINIT(type, typename, minimum_capacity)                                     \
-	if(arr->data == NULL){                                                              \
-		___INIT(type, typename, minimum_capacity)                                       \
-	}else{                                                                              \
-		size_t capacity = size > minimum_capacity ? size : minimum_capacity;        \
-		type* tmp = (type*)realloc(arr->data, capacity*sizeof(type));                   \
-		if(tmp){                                                                        \
-			arr->data = tmp;                                                            \
-			memcpy(arr->data, c_arr, size*sizeof(type));                              \
-			arr->size = size;                                                         \
-			arr->capacity = capacity;                                                   \
-			return true;                                                                \
-		}else{                                                                          \
-			return false;                                                               \
-		}                                                                               \
+#define ___REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)        \
+	if(darray_unlikely(arr->data == NULL)){                                                                           \
+		___INIT(type, typename, minimum_capacity, allocator_allocate)                                                    \
+	}else{                                                                                           \
+		size_t capacity = size > minimum_capacity ? size : minimum_capacity;                         \
+		type* tmp = (type*)allocator_reallocate##(arr->data, capacity*sizeof(type));                                \
+		if(darray_likely(tmp)){                                                                                     \
+			arr->data = tmp;                                                                         \
+			memcpy(arr->data, c_arr, size*sizeof(type));                                             \
+			arr->size = size;                                                                        \
+			arr->capacity = capacity;                                                                \
+			return true;                                                                             \
+		}else{                                                                                       \
+			return false;                                                                            \
+		}                                                                                            \
 	}
 //reinitilizes teh array with a c_arr
 
 // bool typename_homogenous_reinit(typename *arr, size_t size, type item)
-#define ___HOMOGENOUS_REINIT(type, typename, minimum_capacity)                          \
-	if(arr->data == NULL){                                                              \
-		___HOMOGENOUS_INIT(type,typename,minimum_capacity)                              \
+#define ___HOMOGENOUS_REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)                          \
+	if(darray_unlikely(arr->data == NULL)){                                                              \
+		___HOMOGENOUS_INIT(type,typename,minimum_capacity,allocator_allocate)                              \
 	}else{                                                                              \
 		size_t capacity = size > minimum_capacity ? size : minimum_capacity;        \
-		type* tmp = (type*)realloc(arr->data, capacity*sizeof(type));                   \
-		if(tmp){                                                                        \
+		type* tmp = (type*)allocator_reallocate##(arr->data, capacity*sizeof(type));                   \
+		if(darray_likely(tmp)){                                                                        \
 			arr->data = tmp;                                                            \
 			arr->size = size;                                                           \
 			arr->capacity = capacity;                                                   \
@@ -242,53 +284,53 @@
 	}
 
 //bool typename_reserve(typename* arr, size_t new_capacity)                                                              
-#define ___RESERVE_EXACT(type, typename, minimum_capacity)                                       \
-	if(arr->data == NULL){                                                                       \
-		arr->size = 0;                                                                           \
-		new_capacity = new_capacity > minimum_capacity ? new_capacity : minimum_capacity;        \
-		arr->data = (type*)malloc(new_capacity * sizeof(type));                                  \
-		if(arr->data == NULL){                                                                   \
-			arr->capacity = 0;                                                                   \
-			return false;                                                                        \
-		}                                                                                        \
-	}                                                                                            \
-	else if(new_capacity > arr->capacity){                                                       \
-		type* tmp = realloc(arr->data, new_capacity * sizeof(type));                             \
-		if(tmp == NULL){                                                                         \
-			return false;                                                                        \
-		}                                                                                        \
-		arr->capacity = new_capacity;                                                            \
-		arr->data = tmp;                                                                         \
-	}                                                                                            \
+#define ___RESERVE_EXACT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)        \
+	if(arr->data == NULL){                                                                                  \
+		arr->size = 0;                                                                                      \
+		new_capacity = new_capacity > minimum_capacity ? new_capacity : minimum_capacity;                   \
+		arr->data = (type*)allocator_allocate##(new_capacity * sizeof(type));                               \
+		if(darray_unlikely(arr->data == NULL)){                                                                              \
+			arr->capacity = 0;                                                                              \
+			return false;                                                                                   \
+		}                                                                                                   \
+	}                                                                                                       \
+	else if(new_capacity > arr->capacity){                                                                  \
+		type* tmp = allocator_reallocate##(arr->data, new_capacity * sizeof(type));                         \
+		if(darray_unlikely(tmp == NULL)){                                                                                    \
+			return false;                                                                                   \
+		}                                                                                                   \
+		arr->capacity = new_capacity;                                                                       \
+		arr->data = tmp;                                                                                    \
+	}                                                                                                       \
 	return true;
 //assuming allocation doesn't fail garantees capacity will be atleast new capacity 
 //won't reduce the capacity if new_capacity < current capacity and capacity cannot be less than minimum capacity
 
 
 // bool typename_push(typename *arr, type item)
-#define ___PUSH(type, typename, minimum_capacity, growth_rate)        \
-	if(arr->size >= arr->capacity){                                   \
-		type* tmp;                                                    \
-		size_t capacity;                                              \
-		if(arr->data == NULL){                                        \
-			tmp = malloc(minimum_capacity * sizeof(type));            \
-			capacity = minimum_capacity;                              \
-			arr->size = 0;                                             \
-			if(tmp == NULL){                                          \
-				arr->capacity = 0;                                     \
-				return false;                                         \
-			}                                                         \
-		}else{                                                        \
-			capacity = (size_t)(growth_rate * arr->capacity);         \
-			tmp = realloc(arr->data, capacity * sizeof(type));        \
-		}                                                             \
-		if(tmp == NULL){                                              \
-			return false;                                             \
-		}                                                             \
-		arr->data = tmp;                                              \
-		arr->capacity = capacity;                                     \
-	}                                                                 \
-	arr->data[arr->size++] = item;                                    \
+#define ___PUSH(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)        \
+	if(darray_unlikely(arr->size >= arr->capacity)){                                                                             \
+		type* tmp;                                                                                              \
+		size_t capacity;                                                                                        \
+		if(darray_unlikely(arr->data == NULL)){                                                                                  \
+			tmp = allocator_allocate##(minimum_capacity * sizeof(type));                                        \
+			capacity = minimum_capacity;                                                                        \
+			arr->size = 0;                                                                                      \
+			if(darray_unlikely(tmp == NULL)){                                                                                    \
+				arr->capacity = 0;                                                                              \
+				return false;                                                                                   \
+			}                                                                                                   \
+		}else{                                                                                                  \
+			capacity = (size_t)(growth_rate * arr->capacity);                                                   \
+			tmp = allocator_reallocate##(arr->data, capacity * sizeof(type));                                   \
+		}                                                                                                       \
+		if(darray_unlikely(tmp == NULL)){                                                                                        \
+			return false;                                                                                       \
+		}                                                                                                       \
+		arr->data = tmp;                                                                                        \
+		arr->capacity = capacity;                                                                               \
+	}                                                                                                           \
+	arr->data[arr->size++] = item;                                                                              \
 	return true;
 
 // void push_unrestricted(typename *arr, type item)        
@@ -302,25 +344,28 @@
 // pops the last item off the array 
 
 // bool typename_recalculate_capacity(typename* arr)
-#define ___RECALCULATE_CAPACITY(type, typename, minimum_capacity)                    \
-	if(arr->size != arr->capacity && arr->capacity != minimum_capacity){             \
-		type* tmp;                                                                   \
-		size_t capacity;                                                             \
-		if(arr->size > minimum_capacity){                                            \
-			tmp = (type*)realloc(arr->data, arr->size * sizeof(type));               \
-			capacity = arr->size;                                                    \
-		}else{                                                                       \
-			tmp = (type*)realloc(arr->data, minimum_capacity * sizeof(type));        \
-			capacity = minimum_capacity;                                             \
-		}                                                                            \
-		if(tmp){                                                                     \
-			arr->data = tmp;                                                         \
-			arr->capacity = capacity;                                                \
-			return true;                                                             \
-		}else{                                                                       \
-			return false;                                                            \
-		}                                                                            \
-	}                                                                                \
+#define ___RECALCULATE_CAPACITY(type, typename, minimum_capacity, allocator_reallocate)             \
+	if(darray_likely(arr->size != arr->capacity && arr->capacity != minimum_capacity)){                            \
+		if(darray_unlikely(arr->data == NULL)){                                                                      \
+			return false;                                                                           \
+		}                                                                                           \
+		type* tmp;                                                                                  \
+		size_t capacity;                                                                            \
+		if(arr->size > minimum_capacity){                                                           \
+			tmp = (type*)allocator_reallocate##(arr->data, arr->size * sizeof(type));               \
+			capacity = arr->size;                                                                   \
+		}else{                                                                                      \
+			tmp = (type*)allocator_reallocate##(arr->data, minimum_capacity * sizeof(type));        \
+			capacity = minimum_capacity;                                                            \
+		}                                                                                           \
+		if(darray_likely(tmp)){                                                                                    \
+			arr->data = tmp;                                                                        \
+			arr->capacity = capacity;                                                               \
+			return true;                                                                            \
+		}else{                                                                                      \
+			return false;                                                                           \
+		}                                                                                           \
+	}                                                                                               \
 	return true;
 //returns array capacity to its current size or minimum_capacity whichever is larger
 
@@ -331,24 +376,27 @@
 // clears the array but retains its capacity
 
 // void typename_reset(typename *type)
-#define ___RESET(type, typename)        \
+#define ___RESET(type, typename, allocator_free)        \
 	arr->size = 0;                      \
 	arr->capacity = 0;                  \
-	free(arr->data);                    \
+	allocator_free##(arr->data);                    \
 	arr->data = NULL;
 //fully resets the array frees data and sets size and capacity to 0
 
 // void typename_free(typename* arr)
-#define ___FREE(type, typename)		\
-	free(arr->data);
+#define ___FREE(type, typename, allocator_free)		\
+	allocator_free##(arr->data);
 //only frees data to be used when the array is being discarded
 
 // bool typename_insert(typename* arr, size_t index, type item)
-#define ___INSERT(type, typename, growth_rate)                                            \
-	if(arr->size == arr->capacity){                                                       \
+#define ___INSERT(type, typename, growth_rate, allocator_reallocate)                      \
+	if(darray_unlikely(arr->data == NULL)){                                                                \
+		return false;                                                                     \
+	}                                                                                     \
+	if(darray_unlikely(arr->size == arr->capacity)){                                                       \
 		size_t capacity = (size_t)(growth_rate * arr->capacity);                          \
-		type* tmp = realloc(arr->data, capacity * sizeof(type));                          \
-		if(tmp == NULL){                                                                  \
+		type* tmp = allocator_reallocate##(arr->data, capacity * sizeof(type));           \
+		if(darray_unlikely(tmp == NULL)){                                                                  \
 			return false;                                                                 \
 		}                                                                                 \
 		arr->data = tmp;                                                                  \
@@ -361,48 +409,48 @@
 // inserts an intem into the array at the given index
 
 // bool typename_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr)                              
-#define ___INSERT_C_ARRAY(type, typename, growth_rate)                                                                                                        \
-	if(arr->size + size > arr->capacity){                                                                                                                   \
-		size_t capacity = (size_t)(growth_rate * arr->capacity) > (arr->size + size) ? (size_t)(growth_rate * arr->capacity)  :  arr->size + size;        \
-		type* tmp = (type*)realloc(arr->data, capacity * sizeof(type));                                                                                       \
-		if(tmp == NULL){                                                                                                                                      \
-			return false;                                                                                                                                     \
-		}                                                                                                                                                     \
-		arr->data = tmp;                                                                                                                                      \
-		arr->capacity = capacity;                                                                                                                             \
-	}                                                                                                                                                         \
-	memmove(arr->data+index+size, arr->data+index, (arr->size-index) * sizeof(type));                                                                       \
-	memcpy(arr->data+index+size, c_arr, size * sizeof(type));                                                                                             \
-	arr->size+=size;                                                                                                                                        \
-	return true;
-// inserts a standard c array of size size starting at index
-
-// bool typename_insert_array(typename* arr, size_t index, typename* arr2)
-#define ___INSERT_ARRAY(type, typename, growth_rate)        \
-	type* c_arr = arr2->data;                               \
-	size_t size = arr2->size;                             \
-	___INSERT_C_ARRAY(type, typename, growth_rate)
-// inserts arr2 into arr1 starting at index
-
-// bool typename_c_array_appened(typename* arr, size_t size, type* c_arr)
-#define ___C_ARRAY_APPEND(type, typename, growth_rate)                                                                                                    \
+#define ___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)                                                                              \
 	if(arr->size + size > arr->capacity){                                                                                                                 \
 		size_t capacity = (size_t)(growth_rate * arr->capacity) > (arr->size + size) ? (size_t)(growth_rate * arr->capacity)  :  arr->size + size;        \
-		type* tmp = (type*)realloc(arr->data, capacity * sizeof(type));                                                                                   \
-		if(tmp == NULL){                                                                                                                                  \
+		type* tmp = (type*)allocator_reallocate##(arr->data, capacity * sizeof(type));                                                                    \
+		if(darray_unlikely(tmp == NULL)){                                                                                                                                  \
 			return false;                                                                                                                                 \
 		}                                                                                                                                                 \
 		arr->data = tmp;                                                                                                                                  \
 		arr->capacity = capacity;                                                                                                                         \
 	}                                                                                                                                                     \
-	memcpy(arr->data + arr->size, c_arr, size * sizeof(type));                                                                                                        \
+	memmove(arr->data+index+size, arr->data+index, (arr->size-index) * sizeof(type));                                                                     \
+	memcpy(arr->data+index+size, c_arr, size * sizeof(type));                                                                                             \
+	arr->size+=size;                                                                                                                                      \
+	return true;
+// inserts a standard c array of size size starting at index
+
+// bool typename_insert_array(typename* arr, size_t index, typename* arr2)
+#define ___INSERT_ARRAY(type, typename, growth_rate, allocator_reallocate)        \
+	type* c_arr = arr2->data;                                                     \
+	size_t size = arr2->size;                                                     \
+	___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)
+// inserts arr2 into arr1 starting at index
+
+// bool typename_c_array_appened(typename* arr, size_t size, type* c_arr)
+#define ___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)                                                                              \
+	if(arr->size + size > arr->capacity){                                                                                                                 \
+		size_t capacity = (size_t)(growth_rate * arr->capacity) > (arr->size + size) ? (size_t)(growth_rate * arr->capacity)  :  arr->size + size;        \
+		type* tmp = (type*)allocator_reallocate##(arr->data, capacity * sizeof(type));                                                                    \
+		if(darray_unlikely(tmp == NULL)){                                                                                                                                  \
+			return false;                                                                                                                                 \
+		}                                                                                                                                                 \
+		arr->data = tmp;                                                                                                                                  \
+		arr->capacity = capacity;                                                                                                                         \
+	}                                                                                                                                                     \
+	memcpy(arr->data + arr->size, c_arr, size * sizeof(type));                                                                                            \
 	arr->size+=size;                                                                                                                                      \
 	return true;
 
-#define ___ARRAY_APPEND(type, typename, growth_rate)        \
-	type* c_arr = arr2->data;                               \
-	size_t size = arr2->size;                             \
-	___C_ARRAY_APPEND(type, typename, growth_rate)
+#define ___ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)        \
+	type* c_arr = arr2->data;                                                     \
+	size_t size = arr2->size;                                                     \
+	___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)
 
 // void typename_erase(typename* arr, size_t index)
 #define ___ERASE(type, typename)                                                                \
@@ -417,23 +465,23 @@
 
 //erases a range of elements starting at range start and ending at range end returns false if rangeend < rangestart or rangeend > arr->size
 
-#define ___MLREINIT(type, typename, free_function, minimum_capacity)        \
-	for(size_t i = 0; i < arr->size; ++i){                                  \
-			free_function(&arr->data[i]);                                 \
-	}                                                                       \
-	___REINIT(type, typename, minimum_capacity)
+#define ___MLREINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)        \
+	for(size_t i = 0; i < arr->size; ++i){                                                                            \
+			free_function(&arr->data[i]);                                                                             \
+	}                                                                                                                 \
+	___REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)
 
-#define ___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity)        \
+#define ___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)        \
 	for(size_t i = 0; i < arr->size; ++i){                                             \
 			free_function(&arr->data[i]);                                            \
 	}                                                                                  \
-	___HOMOGENOUS_REINIT(type, typename, minimum_capacity)
+	___HOMOGENOUS_REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)
 
-#define ___MLFREE(type, typename, free_function)        \
+#define ___MLFREE(type, typename, free_function, allocator_free)        \
 	for(size_t i = 0; i < arr->size; ++i){              \
 			free_function(&arr->data[i]);             \
 	}                                                   \
-	free(arr->data);
+	allocator_free##(arr->data);
 
 #define ___MLCLEAR(type, typename, free_function)        \
 	for(size_t i = 0; i < arr->size; ++i){               \
@@ -441,11 +489,11 @@
 	}                                                    \
 	arr->size = 0;
 
-#define ___MLRESET(type, typename, free_function)        \
+#define ___MLRESET(type, typename, free_function, allocator_free)        \
 	for(size_t i = 0; i < arr->size; ++i){               \
 			free_function(&arr->data[i]);              \
 	}                                                    \
-	___RESET(type, typename)
+	___RESET(type, typename, allocator_free)
 
 #define ___DEEP_ERASE(type, typename, free_function)                                        \
 	free_function(arr->data+index);                                                         \
@@ -466,155 +514,164 @@
 // /////////////////////////////////////////////////////// STANDARD /////////////////////////////////////////////////////////
 //==================================================================================================================================
 
-#define DYNAMIC_ARRAY(type, typename, minimum_capacity, growth_rate)                                                                                             \
-	___DECLARE_ARRAY(type, typename)                                                                                                                             \
-	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                          \
-	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity )}                                   \
-	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                  \
-	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___REINIT(type, typename, minimum_capacity)}                                 \
-	static inline bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___HOMOGENOUS_REINIT(type, typename, minimum_capacity)}              \
-	static inline bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate)}                                         \
-	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}                                              \
-	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                                                      \
-	static inline bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity)}                                  \
-	static inline void typename##_clear(typename *arr){___CLEAR(type,typename)}                                                                                  \
-	static inline void typename##_reset(typename *arr){___RESET(type, typename)}                                                                                 \
-	static inline void typename##_free(typename *arr){___FREE(type, typename)}                                                                                   \
-	static inline bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity)}                          \
-	static inline bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate)}                                    	 \
-	static inline bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate)}        \
-	static inline bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate)}                        \
-	static inline bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate)}                      \
-	static inline bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate)}                                      \
-	static inline void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                    \
+#define DYNAMIC_ARRAY_CUSTOM_ALLOCATOR(type, typename, minimum_capacity, growth_rate, alocator_allocate, allocator_reallocate, allocator_free)                                                       \
+	___DECLARE_ARRAY(type, typename)                                                                                                                                                                 \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                                                          \
+	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity, allocator_allocate)}                                                      \
+	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)}                                  \
+	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                             \
+	static inline bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___HOMOGENOUS_REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}        \
+	static inline bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)}                                   \
+	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}                                                                                  \
+	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                                                                                          \
+	static inline bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity, allocator_reallocate)}                                                \
+	static inline void typename##_clear(typename *arr){___CLEAR(type,typename)}                                                                                                                      \
+	static inline void typename##_reset(typename *arr){___RESET(type, typename, allocator_free)}                                                                                                     \
+	static inline void typename##_free(typename *arr){___FREE(type, typename, allocator_free)}                                                                                                       \
+	static inline bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                    \
+	static inline bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	static inline bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)}                        \
+	static inline bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                      \
+	static inline bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                      \
+	static inline bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                    \
+	static inline void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                                                        \
 	static inline void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}
 
+#define DYNAMIC_ARRAY(type, typename, minimum_capacity, growth_rate) DYNAMIC_ARRAY_CUSTOM_ALLOCATOR(type, typename, minimum_capacity, growth_rate, malloc, realloc, free)
 //==================================================================================================================================
 // //////////////////////////////////////////////////// STANDARD DECL/IMPL ////////////////////////////////////////////////////////////
 //==================================================================================================================================
 	
-#define DYNAMIC_ARRAY_DECL(type, typename)                                                                                 \
+#define DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_DECL(type, typename, allocator_free)                                                \
 	___DECLARE_ARRAY(type, typename)                                                                                       \
 	/* HEADER DEFINED INLINE FUNCTIONS */                                                                                  \
 	static inline void typename##_clear(typename *arr){___CLEAR(type,typename)}                                            \
-	static inline void typename##_reset(typename *arr){___RESET(type, typename)}                                           \
-	static inline void typename##_free(typename *arr){___FREE(type, typename)}                                             \
-	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                    \
+	static inline void typename##_reset(typename *arr){___RESET(type, typename, allocator_free)}                           \
+	static inline void typename##_free(typename *arr){___FREE(type, typename, allocator_free)}                             \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                \
 	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}        \
 	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                \
 	/* SIGNATURES */                                                                                                       \
-	bool typename##_init(typename *arr, size_t size, type* c_arr);                                                       \
+	bool typename##_init(typename *arr, size_t size, type* c_arr);                                                         \
 	bool typename##_homogenous_init(typename *arr, size_t size,  type item);                                               \
-	bool typename##_reinit(typename *arr, size_t size, type* c_arr);                                                     \
+	bool typename##_reinit(typename *arr, size_t size, type* c_arr);                                                       \
 	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item);                                             \
 	bool typename##_push(typename *arr, type item);                                                                        \
 	bool typename##_recalculate_capacity(typename *arr);                                                                   \
 	bool typename##_reserve_exact(typename *arr, size_t new_capacity);                                                     \
 	bool typename##_insert(typename *arr, size_t index, type item);                                                        \
-	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr);                               \
+	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr);                                 \
 	bool typename##_insert_array(typename* arr, size_t index, typename* arr2);                                             \
-	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr);                                             \
+	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr);                                               \
 	bool typename##_array_append(typename* arr, typename* arr2);                                                           \
 	void typename##_erase(typename *arr, size_t index);                                                                    \
 	void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend);
 
-#define DYNAMIC_ARRAY_IMPL(type, typename, minimum_capacity, growth_rate)                                                                          \
-	bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT(type, typename, minimum_capacity)}                                     \
-	bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                  \
-	bool typename##_reinit(typename *arr, size_t size, type* c_arr){___REINIT(type, typename, minimum_capacity)}                                 \
-	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___HOMOGENOUS_REINIT(type, typename, minimum_capacity)}              \
-	bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate)}                                         \
-	bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity)}                                  \
-	bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity)}                          \
-	bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate)}                                         \
-	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate)}        \
-	bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate)}                        \
-	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate)}                      \
-	bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate)}                                      \
-	void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                    \
+#define DYNAMIC_ARRAY_DECL(type, typename) DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_DECL(type, typename, free)
+
+#define DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_IMPL(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)                                                   \
+	bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT(type, typename, minimum_capacity, allocator_allocate)}                                                       \
+	bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)}                                  \
+	bool typename##_reinit(typename *arr, size_t size, type* c_arr){___REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                             \
+	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___HOMOGENOUS_REINIT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}        \
+	bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)}                                   \
+	bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity, allocator_reallocate)}                                                \
+	bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                    \
+	bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)}                        \
+	bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                      \
+	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                      \
+	bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                    \
+	void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                                                        \
 	void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}
-	
+
+#define DYNAMIC_ARRAY_IMPL(type, typename, minimum_capacity, growth_rate) DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_IMPL(type, typename, minimum_capacity, growth_rate, malloc, realloc, free)
+
 //==================================================================================================================================
 ////////////////////////////////////////////////////////  MULTILEVEL //////////////////////////////////////////////////////////////
 //==================================================================================================================================
 
-#define DYNAMIC_ARRAY_MULTILEVEL(type, typename, free_function, minimum_capacity, growth_rate)                                                                              \
-	___DECLARE_ARRAY(type, typename)                                                                                                                                        \
-	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                                     \
-	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity )}                                              \
-	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                             \
-	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___MLREINIT(type, typename, free_function, minimum_capacity)}                           \
-	static inline bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity)}        \
-	static inline bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate)}                                                    \
-	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}                                                         \
-	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                                                                 \
-	static inline bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity)}                                             \
-	static inline void typename##_clear(typename *arr){___MLCLEAR(type,typename, free_function)}                                                                            \
-	static inline void typename##_reset(typename *arr){___MLRESET(type, typename, free_function)}                                                                           \
-	static inline void typename##_free(typename *arr){___MLFREE(type, typename, free_function)}                                                                             \
-	static inline bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity)}                                     \
-	static inline bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, minimum_capacity)}                                               \
-	static inline bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate)}                   \
-	static inline bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate)}                                   \
-	static inline bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate)}                                 \
-	static inline bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate)}                                                 \
-	static inline void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                               \
-	static inline void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename, free_function)}                                                      \
-	static inline void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                            \
+#define DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR(type, typename, free_function, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate, allocator_free)                                             \
+	___DECLARE_ARRAY(type, typename)                                                                                                                                                                                  \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                                                                                                           \
+	static inline bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT( type, typename, minimum_capacity, allocator_allocate )}                                                                      \
+	static inline bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)}                                                   \
+	static inline bool typename##_reinit(typename *arr, size_t size, type* c_arr){___MLREINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)}                             \
+	static inline bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)}        \
+	static inline bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)}                                                    \
+	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}                                                                                                   \
+	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                                                                                                           \
+	static inline bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity, allocator_reallocate)}                                                                 \
+	static inline void typename##_clear(typename *arr){___MLCLEAR(type,typename, free_function)}                                                                                                                      \
+	static inline void typename##_reset(typename *arr){___MLRESET(type, typename, free_function, free)}                                                                                                               \
+	static inline void typename##_free(typename *arr){___MLFREE(type, typename, free_function, free)}                                                                                                                 \
+	static inline bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                                     \
+	static inline bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, minimum_capacity, allocator_reallocate)}                                                                   \
+	static inline bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                         \
+	static inline bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	static inline bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	static inline bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                                     \
+	static inline void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                                                                         \
+	static inline void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename, free_function)}                                                                                                \
+	static inline void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                                                                      \
 	static inline void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename, free_function)}
+
+#define DYNAMIC_ARRAY_MULTILEVEL(type, typename, free_function, minimum_capacity, growth_rate) DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR(type, typename, free_function, minimum_capacity, growth_rate, malloc, realloc, free)
 
 //==================================================================================================================================
 // //////////////////////////////////////////////////// MULTILEVEL DECL/IMPL ////////////////////////////////////////////////
 //==================================================================================================================================
 
-#define DYNAMIC_ARRAY_MULTILEVEL_DECL(type, typename, free_function)                                                       \
+#define DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_DECL(type, typename, free_function)                                      \
 	___DECLARE_ARRAY(type, typename)                                                                                       \
 	/* HEADER DEFINED INLINE FUNCTIONS */                                                                                  \
-	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                    \
+	static inline typename typename##_empty(void){___EMPTY(type, typename)}                                                \
 	static inline void typename##_push_unrestricted(typename *arr, type item){___PUSH_UNRESTRICTED(type, typename)}        \
 	static inline type typename##_pop(typename *arr){___POP(type,typename)}                                                \
 	/* SIGNATURES */                                                                                                       \
 	void typename##_clear(typename *arr);                                                                                  \
 	void typename##_reset(typename *arr);                                                                                  \
 	void typename##_free(typename *arr);                                                                                   \
-	bool typename##_init(typename *arr, size_t size, type* c_arr);                                                       \
+	bool typename##_init(typename *arr, size_t size, type* c_arr);                                                         \
 	bool typename##_homogenous_init(typename *arr, size_t size,  type item);                                               \
-	bool typename##_reinit(typename *arr, size_t size, type* c_arr);                                                     \
+	bool typename##_reinit(typename *arr, size_t size, type* c_arr);                                                       \
 	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item);                                             \
 	bool typename##_push(typename *arr, type item);                                                                        \
 	bool typename##_recalculate_capacity(typename *arr);                                                                   \
 	bool typename##_reserve_exact(typename *arr, size_t new_capacity);                                                     \
 	bool typename##_insert(typename *arr, size_t index, type item);                                                        \
-	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr);                               \
+	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr);                                 \
 	bool typename##_insert_array(typename* arr, size_t index, typename* arr2);                                             \
-	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr);                                             \
+	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr);                                               \
 	bool typename##_array_append(typename* arr, typename* arr2);                                                           \
 	void typename##_erase(typename *arr, size_t index);                                                                    \
-	void typename##_deep_erase(typename *arr, size_t index);                                                                \
+	void typename##_deep_erase(typename *arr, size_t index);                                                               \
 	void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend);                                        \
 	void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend);
 
-#define DYNAMIC_ARRAY_MULTILEVEL_IMPL(type, typename, free_function, minimum_capacity, growth_rate)                                                           \
-	bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT(type, typename, minimum_capacity)}                                                \
-	bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity)}                             \
-	bool typename##_reinit(typename *arr, size_t size, type* c_arr){___MLREINIT(type, typename, free_function, minimum_capacity)}                           \
-	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity)}        \
-	bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate)}                                                    \
-	bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity)}                                             \
-    void typename##_clear(typename *arr){___MLCLEAR(type,typename, free_function)}                                                                            \
-    void typename##_reset(typename *arr){___MLRESET(type, typename, free_function)}                                                                           \
-    void typename##_free(typename *arr){___MLFREE(type, typename, free_function)}                                                                             \
-	bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity)}                                     \
-	bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate)}                                                    \
-	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate)}                   \
-	bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate)}                                   \
-	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate)}                                 \
-	bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate)}                                                 \
-    void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                               \
-    void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename, free_function)}                                                                     \
-    void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                            \
-    void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename, free_function)}                                  \
+#define DYNAMIC_ARRAY_MULTILEVEL_DECL(type, typename, free_function) DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_DECL(type, typename, free_function)
 
-	
+#define DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_IMPL(type, typename, free_function, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate, allocator_free)                                                           \
+	bool typename##_init(typename *arr, size_t size, type* c_arr){___INIT(type, typename, minimum_capacity, allocator_allocate)}                                                                        \
+	bool typename##_homogenous_init(typename *arr, size_t size,  type item){___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)}                                                   \
+	bool typename##_reinit(typename *arr, size_t size, type* c_arr){___MLREINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)}                             \
+	bool typename##_homogenous_reinit(typename *arr, size_t size,  type item){___MLHOMOGENOUS_REINIT(type, typename, free_function, minimum_capacity, allocator_allocate, allocator_reallocate)}        \
+	bool typename##_push(typename *arr, type item){___PUSH(type, typename, minimum_capacity, growth_rate, allocator_allocate, allocator_reallocate)}                                                    \
+	bool typename##_recalculate_capacity(typename *arr){___RECALCULATE_CAPACITY(type,typename, minimum_capacity, allocator_reallocate)}                                                                 \
+    void typename##_clear(typename *arr){___MLCLEAR(type,typename, free_function)}                                                                                                                      \
+    void typename##_reset(typename *arr){___MLRESET(type, typename, free_function, free)}                                                                                                               \
+    void typename##_free(typename *arr){___MLFREE(type, typename, free_function, free)}                                                                                                                 \
+	bool typename##_reserve_exact(typename *arr, size_t new_capacity){___RESERVE_EXACT(type, typename, minimum_capacity, allocator_allocate, allocator_reallocate)}                                     \
+	bool typename##_insert(typename *arr, size_t index, type item){___INSERT(type, typename, growth_rate, allocator_reallocate)}                                                                        \
+	bool typename##_insert_c_array(typename* arr, size_t index, size_t size, type* c_arr){___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                         \
+	bool typename##_insert_array(typename* arr, size_t index, typename* arr2){___INSERT_ARRAY(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	bool typename##_c_array_append(typename* arr, size_t size, type* c_arr){___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                       \
+	bool typename##_array_append(typename* arr, typename* arr2){___ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)}                                                                     \
+    void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                                                                         \
+    void typename##_deep_erase(typename *arr, size_t index){___DEEP_ERASE(type,typename, free_function)}                                                                                                \
+    void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                                                                      \
+    void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename, free_function)}
+
+#define DYNAMIC_ARRAY_MULTILEVEL_IMPL(type, typename, free_function, minimum_capacity, growth_rate) DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_IMPL(type, typename, free_funcion, minimum_capacity, growth_rate, malloc, realloc, free)
 
 #endif
