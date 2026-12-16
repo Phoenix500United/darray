@@ -585,7 +585,7 @@
 	void typename##_erase(typename *arr, size_t index){___ERASE(type,typename)}                                                                                                        \
 	void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}
 
-#define DYNAMIC_ARRAY_IMPL(type, typename, minimum_capacity, growth_rate) DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_IMPL(type, typename, minimum_capacity, growth_rate, malloc, realloc, free)
+#define DYNAMIC_ARRAY_IMPL(type, typename, minimum_capacity, growth_rate) DYNAMIC_ARRAY_CUSTOM_ALLOCATOR_IMPL(type, typename, minimum_capacity, growth_rate, malloc, realloc)
 
 //==================================================================================================================================
 ////////////////////////////////////////////////////////  MULTILEVEL //////////////////////////////////////////////////////////////
