@@ -672,6 +672,6 @@
     void typename##_erase_range(typename *arr, size_t rangestart, size_t rangeend){___ERASE_RANGE(type, typename)}                                                                                      \
     void typename##_deep_erase_range(typename *arr, size_t rangestart, size_t rangeend){___DEEP_ERASE_RANGE(type, typename, free_function)}
 
-#define DYNAMIC_ARRAY_MULTILEVEL_IMPL(type, typename, free_function, minimum_capacity, growth_rate) DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_IMPL(type, typename, free_funcion, minimum_capacity, growth_rate, malloc, realloc, free)
+#define DYNAMIC_ARRAY_MULTILEVEL_IMPL(type, typename, free_function, minimum_capacity, growth_rate) DYNAMIC_ARRAY_MULTILEVEL_CUSTOM_ALLOCATOR_IMPL(type, typename, free_function, minimum_capacity, growth_rate, malloc, realloc, free)
 
 #endif
