@@ -209,7 +209,7 @@
 		arr->size = 0;                                                            \
 	}else{                                                                        \
 		arr->capacity = size > minimum_capacity ? size : minimum_capacity;        \
-		arr->data = (type*)allocator_allocate##(arr->capacity * sizeof(type));                  \
+		arr->data = (type*)allocator_allocate(arr->capacity * sizeof(type));                  \
 		if(darray_likely(arr->data)){                                                            \
 			memcpy(arr->data, c_arr, size * sizeof(type));                        \
 			arr->size = size;                                                     \
@@ -230,7 +230,7 @@
 //bool typename_homogenous_init(typename *arr, size_t size, type item)
 #define ___HOMOGENOUS_INIT(type, typename, minimum_capacity, allocator_allocate)        \
 	arr->capacity = size > minimum_capacity ? size : minimum_capacity;                  \
-	arr->data = (type*)allocator_allocate##(arr->capacity * sizeof(type));              \
+	arr->data = (type*)allocator_allocate(arr->capacity * sizeof(type));              \
 	if(darray_likely(arr->data)){                                                                      \
 		arr->size = size;                                                               \
 		for(size_t i = 0; i < size; ++i){                                               \
@@ -250,7 +250,7 @@
 		___INIT(type, typename, minimum_capacity, allocator_allocate)                                                    \
 	}else{                                                                                           \
 		size_t capacity = size > minimum_capacity ? size : minimum_capacity;                         \
-		type* tmp = (type*)allocator_reallocate##(arr->data, capacity*sizeof(type));                                \
+		type* tmp = (type*)allocator_reallocate(arr->data, capacity*sizeof(type));                                \
 		if(darray_likely(tmp)){                                                                                     \
 			arr->data = tmp;                                                                         \
 			memcpy(arr->data, c_arr, size*sizeof(type));                                             \
@@ -269,7 +269,7 @@
 		___HOMOGENOUS_INIT(type,typename,minimum_capacity,allocator_allocate)                              \
 	}else{                                                                              \
 		size_t capacity = size > minimum_capacity ? size : minimum_capacity;        \
-		type* tmp = (type*)allocator_reallocate##(arr->data, capacity*sizeof(type));                   \
+		type* tmp = (type*)allocator_reallocate(arr->data, capacity*sizeof(type));                   \
 		if(darray_likely(tmp)){                                                                        \
 			arr->data = tmp;                                                            \
 			arr->size = size;                                                           \
@@ -288,14 +288,14 @@
 	if(arr->data == NULL){                                                                                  \
 		arr->size = 0;                                                                                      \
 		new_capacity = new_capacity > minimum_capacity ? new_capacity : minimum_capacity;                   \
-		arr->data = (type*)allocator_allocate##(new_capacity * sizeof(type));                               \
+		arr->data = (type*)allocator_allocate(new_capacity * sizeof(type));                               \
 		if(darray_unlikely(arr->data == NULL)){                                                                              \
 			arr->capacity = 0;                                                                              \
 			return false;                                                                                   \
 		}                                                                                                   \
 	}                                                                                                       \
 	else if(new_capacity > arr->capacity){                                                                  \
-		type* tmp = allocator_reallocate##(arr->data, new_capacity * sizeof(type));                         \
+		type* tmp = allocator_reallocate(arr->data, new_capacity * sizeof(type));                         \
 		if(darray_unlikely(tmp == NULL)){                                                                                    \
 			return false;                                                                                   \
 		}                                                                                                   \
@@ -313,7 +313,7 @@
 		type* tmp;                                                                                              \
 		size_t capacity;                                                                                        \
 		if(darray_unlikely(arr->data == NULL)){                                                                                  \
-			tmp = allocator_allocate##(minimum_capacity * sizeof(type));                                        \
+			tmp = allocator_allocate(minimum_capacity * sizeof(type));                                        \
 			capacity = minimum_capacity;                                                                        \
 			arr->size = 0;                                                                                      \
 			if(darray_unlikely(tmp == NULL)){                                                                                    \
@@ -322,7 +322,7 @@
 			}                                                                                                   \
 		}else{                                                                                                  \
 			capacity = (size_t)(growth_rate * arr->capacity);                                                   \
-			tmp = allocator_reallocate##(arr->data, capacity * sizeof(type));                                   \
+			tmp = allocator_reallocate(arr->data, capacity * sizeof(type));                                   \
 		}                                                                                                       \
 		if(darray_unlikely(tmp == NULL)){                                                                                        \
 			return false;                                                                                       \
@@ -352,10 +352,10 @@
 		type* tmp;                                                                                  \
 		size_t capacity;                                                                            \
 		if(arr->size > minimum_capacity){                                                           \
-			tmp = (type*)allocator_reallocate##(arr->data, arr->size * sizeof(type));               \
+			tmp = (type*)allocator_reallocate(arr->data, arr->size * sizeof(type));               \
 			capacity = arr->size;                                                                   \
 		}else{                                                                                      \
-			tmp = (type*)allocator_reallocate##(arr->data, minimum_capacity * sizeof(type));        \
+			tmp = (type*)allocator_reallocate(arr->data, minimum_capacity * sizeof(type));        \
 			capacity = minimum_capacity;                                                            \
 		}                                                                                           \
 		if(darray_likely(tmp)){                                                                                    \
@@ -379,13 +379,13 @@
 #define ___RESET(type, typename, allocator_free)        \
 	arr->size = 0;                      \
 	arr->capacity = 0;                  \
-	allocator_free##(arr->data);                    \
+	allocator_free(arr->data);                    \
 	arr->data = NULL;
 //fully resets the array frees data and sets size and capacity to 0
 
 // void typename_free(typename* arr)
 #define ___FREE(type, typename, allocator_free)		\
-	allocator_free##(arr->data);
+	allocator_free(arr->data);
 //only frees data to be used when the array is being discarded
 
 // bool typename_insert(typename* arr, size_t index, type item)
@@ -412,7 +412,7 @@
 #define ___INSERT_C_ARRAY(type, typename, growth_rate, allocator_reallocate)                                                                              \
 	if(arr->size + size > arr->capacity){                                                                                                                 \
 		size_t capacity = (size_t)(growth_rate * arr->capacity) > (arr->size + size) ? (size_t)(growth_rate * arr->capacity)  :  arr->size + size;        \
-		type* tmp = (type*)allocator_reallocate##(arr->data, capacity * sizeof(type));                                                                    \
+		type* tmp = (type*)allocator_reallocate(arr->data, capacity * sizeof(type));                                                                    \
 		if(darray_unlikely(tmp == NULL)){                                                                                                                                  \
 			return false;                                                                                                                                 \
 		}                                                                                                                                                 \
@@ -436,7 +436,7 @@
 #define ___C_ARRAY_APPEND(type, typename, growth_rate, allocator_reallocate)                                                                              \
 	if(arr->size + size > arr->capacity){                                                                                                                 \
 		size_t capacity = (size_t)(growth_rate * arr->capacity) > (arr->size + size) ? (size_t)(growth_rate * arr->capacity)  :  arr->size + size;        \
-		type* tmp = (type*)allocator_reallocate##(arr->data, capacity * sizeof(type));                                                                    \
+		type* tmp = (type*)allocator_reallocate(arr->data, capacity * sizeof(type));                                                                    \
 		if(darray_unlikely(tmp == NULL)){                                                                                                                                  \
 			return false;                                                                                                                                 \
 		}                                                                                                                                                 \
@@ -481,7 +481,7 @@
 	for(size_t i = 0; i < arr->size; ++i){              \
 			free_function(&arr->data[i]);             \
 	}                                                   \
-	allocator_free##(arr->data);
+	allocator_free(arr->data);
 
 #define ___MLCLEAR(type, typename, free_function)        \
 	for(size_t i = 0; i < arr->size; ++i){               \
