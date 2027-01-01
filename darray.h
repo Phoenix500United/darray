@@ -395,7 +395,7 @@
 	}                                                                                     \
 	if(darray_unlikely(arr->size == arr->capacity)){                                                       \
 		size_t capacity = (size_t)(growth_rate * arr->capacity);                          \
-		type* tmp = allocator_reallocate##(arr->data, capacity * sizeof(type));           \
+		type* tmp = allocator_reallocate(arr->data, capacity * sizeof(type));           \
 		if(darray_unlikely(tmp == NULL)){                                                                  \
 			return false;                                                                 \
 		}                                                                                 \
